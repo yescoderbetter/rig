@@ -106,11 +106,15 @@
 //! let response = agent.prompt("What does \"glarb-glarb\" mean?").await
 //!     .expect("Failed to prompt the agent");
 //! ```
+//!
+//! note mod 声明子模块
 mod builder;
 mod completion;
 pub(crate) mod prompt_request;
 mod tool;
 
+
+// note pub use 声明公共导出,重导出，把内部各个模块的类型，结构体和函数提升到agent这一层公开api，对外使用者不需要关心内部文件拆分，统一从agent::* 访问即可
 pub use crate::message::Text;
 pub use builder::{AgentBuilder, NoToolConfig, WithBuilderTools, WithToolServerHandle};
 pub use completion::Agent;

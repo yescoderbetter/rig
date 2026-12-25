@@ -22,6 +22,7 @@ use crate::{
     message::{Message, Text},
     tool::ToolSetError,
 };
+use crate::completion::Usage;
 
 #[cfg(not(all(feature = "wasm", target_arch = "wasm32")))]
 pub type StreamingResult<R> =
@@ -89,7 +90,7 @@ impl<R> MultiTurnStreamItem<R> {
 
     pub fn final_response_with_history(
         response: &str,
-        aggregated_usage: crate::completion::Usage,
+        aggregated_usage: Usage,
         history: Option<Vec<Message>>,
     ) -> Self {
         Self::FinalResponse(FinalResponse {

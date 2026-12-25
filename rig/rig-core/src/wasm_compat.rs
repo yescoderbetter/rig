@@ -2,6 +2,7 @@ use bytes::Bytes;
 use std::pin::Pin;
 
 use futures::Stream;
+use crate::http_client::Error;
 
 #[cfg(not(all(feature = "wasm", target_arch = "wasm32")))]
 pub trait WasmCompatSend: Send {}
@@ -15,7 +16,8 @@ impl<T> WasmCompatSend for T {}
 
 #[cfg(not(all(feature = "wasm", target_arch = "wasm32")))]
 pub trait WasmCompatSendStream:
-    Stream<Item = Result<Bytes, crate::http_client::Error>> + Send
+    Stream<Item = Result<Bytes, Error>> + Send
+    // Stream<Item = Result<Bytes, crate::http_client::Error>> + Send
 {
     type InnerItem: Send;
 }
@@ -66,6 +68,7 @@ macro_rules! if_wasm {
     };
 }
 
+// note wasm 知识点待补充，problem
 #[macro_export]
 macro_rules! if_not_wasm {
     ($($tokens:tt)*) => {

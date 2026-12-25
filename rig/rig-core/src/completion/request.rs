@@ -363,6 +363,7 @@ pub trait Completion<M: CompletionModel> {
 pub struct CompletionResponse<T> {
     /// The completion choice (represented by one or more assistant message content)
     /// returned by the completion model provider
+    /// note 自定义链表形式
     pub choice: OneOrMany<AssistantContent>,
     /// Tokens used during prompting and responding
     pub usage: Usage,
@@ -804,6 +805,7 @@ impl<M: CompletionModel> CompletionRequestBuilder<M> {
     pub fn messages(self, messages: Vec<Message>) -> Self {
         messages
             .into_iter()
+            // note self, 初始值，builder累加器，msg 递归待加元素，这里是吧消息列表里的消息一个个加到builder里
             .fold(self, |builder, msg| builder.message(msg))
     }
 

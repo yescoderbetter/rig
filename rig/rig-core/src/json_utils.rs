@@ -11,12 +11,15 @@ pub fn empty_or_none(value: &Option<String>) -> bool {
 
 pub fn merge(a: serde_json::Value, b: serde_json::Value) -> serde_json::Value {
     match (a, b) {
+        // note case 1: both a and b are JSON objects, merge them
         (serde_json::Value::Object(mut a_map), serde_json::Value::Object(b_map)) => {
             b_map.into_iter().for_each(|(key, value)| {
+                // note b里与a里相同的key，b里的value会覆盖a里的value
                 a_map.insert(key, value);
             });
             serde_json::Value::Object(a_map)
         }
+        // note case 2: if b is not an object, return b (overwriting a)
         (a, _) => a,
     }
 }

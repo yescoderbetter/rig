@@ -23,6 +23,11 @@ pub use verify::{VerifyClient, VerifyError};
 
 #[cfg(feature = "image")]
 use crate::image_generation::ImageGenerationModel;
+// note 用super和crate引用是一个trait，
+// note 区别是路径写法：crate:: 从 crate 根开始，位置更明确；super:: 从当前模块的父模块开始。
+// note 如果以后把 client 移到更深的模块里，super:: 指向的父模块会改变，crate:: 则仍从根目录解析。
+// use super::image_generation::ImageGenerationModel;
+
 #[cfg(feature = "image")]
 use image_generation::ImageGenerationClient;
 
@@ -47,17 +52,18 @@ use crate::{
 pub enum ClientBuilderError {
     #[error("reqwest error: {0}")]
     HttpError(
-        #[from]
-        #[source]
+        #[from]    // note 这里的#[from] 表示允许 Rust 自动把 reqwest::Error 转成 ClientBuilderError；
+        #[source]  // note 这里的#[source] 表示 reqwest::Error 是 ClientBuilderError 的源错误，方便追踪错误链
         reqwest::Error,
     ),
-    #[error("invalid property: {0}")]
+    #[error("invalid property: {0}")] // note 指定某个属性无效时的错误信息
     InvalidProperty(&'static str),
 }
 
 /// Abstracts over the ability to instantiate a client, either via environment variables or some
 /// `Self::Input`
 pub trait ProviderClient {
+    // note 声明一个名为 Input 的关联类型，表示创建客户端所需的输入类型
     type Input;
 
     /// Create a client from the process's environment.

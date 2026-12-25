@@ -74,11 +74,13 @@ pub struct WithBuilderTools {
 ///     .additional_params(json!({"foo": "bar"}))
 ///     .build();
 /// ```
+/// note P =（) 默认值，且必须实现针对M的PromptHook，ToolState=NoToolConfig 默认值
 pub struct AgentBuilder<M, P = (), ToolState = NoToolConfig>
 where
     M: CompletionModel,
     P: PromptHook<M>,
 {
+    // note 使用Option包裹变量的好处是可以在构建Agent时选择性地设置这些字段，如果不设置则使用默认值或None，避免使用默认0值
     /// Name of the agent used for logging and debugging
     name: Option<String>,
     /// Agent description. Primarily useful when using sub-agents as part of an agent workflow and converting agents to other formats.

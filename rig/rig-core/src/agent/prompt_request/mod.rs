@@ -54,6 +54,7 @@ where
     prompt: Message,
     /// Optional chat history to include with the prompt
     /// Note: chat history needs to outlive the agent as it might be used with other agents
+    /// note 这里的‘a生命周期声明的作用是什么？problem 待了解，不声明可以吗？
     chat_history: Option<&'a mut Vec<Message>>,
     /// Maximum depth for multi-turn conversations (0 means no multi-turn)
     max_turns: usize,
@@ -295,6 +296,7 @@ where
     }
 
     async fn send(mut self) -> Result<PromptResponse, PromptError> {
+        // note 这个是自旋判断吗？
         let agent_span = if tracing::Span::current().is_disabled() {
             info_span!(
                 "invoke_agent",
@@ -312,17 +314,29 @@ where
         };
 
         if let Some(text) = self.prompt.rag_text() {
+            // note 这里是将 prompt 的 rag_text 记录到 tracing span 中,key, value 形式
             agent_span.record("gen_ai.prompt", text);
         }
 
         // Capture agent_name before borrowing chat_history
+        // note 为什么要用clone形式？
+        // note as_deref() 不能替代 clone() 的场景：需要把字符串长期保存、脱离 self 使用，或允许修改副本时，应使用 clone()。
+        // let agent_name = self.agent_name.as_deref();
         let agent_name_for_span = self.agent_name.clone();
 
+        // note if let some 是 if let 的语法糖，等价于 match self.chat_history { Some(history) => { ... }, None => { ... } }
         let chat_history = if let Some(history) = self.chat_history.as_mut() {
             history.push(self.prompt.to_owned());
+            // history.push(self.prompt.clone());
             history
         } else {
+            // note to_owned() 和clone()方法的区别：
+            // note to_owned() 方法是将一个引用类型转换为拥有所有权的类型，
+            // note 而 clone() 方法是创建一个完全独立的副本。
+            // note to_owned() 通常用于从引用类型（如 &str）创建拥有所有权的类型（如 String），而 clone() 可以用于任何实现了 Clone trait 的类型。
+            // note clone和to_owned在性能上有差异，clone会复制整个对象，而to_owned通常只会复制必要的部分，因此在某些情况下to_owned可能更高效。都用于创建一个新的拥有所有权的实例，但在使用上有一些细微的差别。
             &mut vec![self.prompt.to_owned()]
+            // &mut vec![self.prompt.clone()]
         };
 
         let mut current_max_turns = 0;
@@ -337,6 +351,7 @@ where
                 .expect("there should always be at least one message in the chat history");
 
             if current_max_turns > self.max_turns + 1 {
+                // note break prompt 是将 prompt 作为 break 的返回值，返回给 last_prompt，break；只退出没有返回值
                 break prompt;
             }
 
@@ -350,6 +365,10 @@ where
                 );
             }
 
+            // note hook 是Option类型，里面只有Some和None两种状态，Some表示有hook，None表示没有hook，Some和None匹配match case
+            // note HookAction::Terminate 是一个枚举类型，里面Terminate和Continue是两个枚举值来匹配match case
+            // note 这里的逻辑是：如果有hook，并且hook返回了Terminate，那么就返回PromptError::prompt_cancelled，表示提示被取消了
+            // note 如果是Continue，那么就跳过if，执行后面代码，这是一个短路退出逻辑
             if let Some(ref hook) = self.hook
                 && let HookAction::Terminate { reason } = hook
                     .on_completion_call(&prompt, &chat_history[..chat_history.len() - 1])
@@ -377,6 +396,7 @@ where
                 gen_ai.output.messages = tracing::field::Empty,
             );
 
+            // note 取出之前的chat span id，如果有的话，设置当前chat span为之前的span的子span，这样可以形成一个span树，方便追踪整个agent的调用链路
             let chat_span = if current_span_id.load(Ordering::SeqCst) != 0 {
                 let id = Id::from_u64(current_span_id.load(Ordering::SeqCst));
                 chat_span.follows_from(id).to_owned()
@@ -384,6 +404,7 @@ where
                 chat_span
             };
 
+            // note 这里是将当前chat span的id存储到current_span_id中，方便下次循环使用
             if let Some(id) = chat_span.id() {
                 current_span_id.store(id.into_u64(), Ordering::SeqCst);
             };
@@ -407,6 +428,7 @@ where
             .instrument(chat_span.clone())
             .await?;
 
+            // note 这里用了对象的+=运算，Usage实现了AddAssign方法，具体实现在这里定义了
             usage += resp.usage;
 
             if let Some(ref hook) = self.hook
@@ -419,6 +441,7 @@ where
             let (tool_calls, texts): (Vec<_>, Vec<_>) = resp
                 .choice
                 .iter()
+                // note partition 用于match筛选分区集合
                 .partition(|choice| matches!(choice, AssistantContent::ToolCall(_)));
 
             chat_history.push(Message::Assistant {
@@ -457,6 +480,9 @@ where
             let hook = self.hook.clone();
             let tool_server_handle = self.tool_server_handle.clone();
 
+            // note 这个写法需要学习下，需要补充的知识点
+            // let tlcalls: Vec<AssistantContent> = tool_calls.clone().iter().collect();
+
             let tool_calls: Vec<AssistantContent> = tool_calls.into_iter().cloned().collect();
             let tool_content = stream::iter(tool_calls)
                 .map(|choice| {
@@ -487,6 +513,7 @@ where
 
                     let cloned_chat_history = chat_history.clone().to_vec();
 
+                    // note async move 待了解，problem
                     async move {
                         if let AssistantContent::ToolCall(tool_call) = choice {
                             let tool_name = &tool_call.function.name;
@@ -582,12 +609,14 @@ where
                             )
                         }
                     }
+                        // note tracing instrument 用法，problem 待了解
                     .instrument(tool_span)
                 })
                 .buffer_unordered(self.concurrency)
                 .collect::<Vec<Result<UserContent, PromptError>>>()
                 .await
                 .into_iter()
+                // note 这里的？待了解，problem
                 .collect::<Result<Vec<_>, _>>()?;
 
             chat_history.push(Message::User {
@@ -636,7 +665,7 @@ where
     P: PromptHook<M>,
 {
     inner: PromptRequest<'a, S, M, P>,
-    _phantom: std::marker::PhantomData<T>,
+    _phantom: PhantomData<T>,
 }
 
 impl<'a, T, M, P> TypedPromptRequest<'a, T, Standard, M, P>
@@ -654,7 +683,7 @@ where
         inner.output_schema = Some(schema_for!(T));
         Self {
             inner,
-            _phantom: std::marker::PhantomData,
+            _phantom: PhantomData,
         }
     }
 }
